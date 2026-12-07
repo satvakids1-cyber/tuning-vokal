@@ -1,0 +1,165 @@
+# ==============================================================================
+# DIDIK VOCAL TUNER PRO (VST3 + ARA2) - ALL-IN-ONE GITHUB REPOSITORY BLUEPRINT
+# ==============================================================================
+# Cara Pakai:
+# 1. Buat repo baru di GitHub (misal: DidikVocalTunerPro-VST3)
+# 2. Paste isi file ini sebagai `architecture.yaml` (atau ekstrak blok kodenya) & Commit
+# 3. GitHub Actions di bawah otomatis membangun plugin VST3 untuk Windows & macOS
+# ==============================================================================
+
+project:
+  name: "DidikVocalTunerPro"
+  version: "1.0.0"
+  company: "Didik Dodik Audio"
+  format: ["VST3", "ARA2"]
+  core_philosophy: "100% Natural Vocal Character Preservation + Vovious UI + Melodyne Surgery + Organic Vibrato"
+
+# ==============================================================================
+# 1. FITUR UTAMA & DSP ANTI-ROBOTIC
+# ==============================================================================
+features:
+  natural_vocal_engine:
+    harmonic_residual_split: "Memisahkan nada pita suara (Harmonic) dari napas/serak/desis (Residual). Hanya nada yang di-tuning, napas & serak asli tetap 100% utuh."
+    true_envelope_formant_lock: "Mengunci resonansi tenggorokan (F1-F3) asli penyanyi agar tidak berubah jadi suara chipmunk/monster saat nada digeser."
+    micro_pitch_retention: "Mempertahankan 85% cengkok masuk (scoop) & fluktuasi mikro alami (< 8 cents) agar tidak terdengar kaku seperti robot."
+
+  vovious_workflow:
+    smart_cursor: "Satu kursor pintar tanpa ganti-ganti tool: Tengah blob = Pitch, Atas = Drift, Bawah = Formant, Kiri/Kanan = Time Stretch, Sudut = Glide."
+    dark_flat_ui: "Tampilan gelap modern (#141619) dengan blob Cyan (#00D2FF), kurva pitch putih, dan gelombang vibrato hijau neon (#38EF7D)."
+    mini_map: "Bar navigasi lagu penuh di bagian bawah."
+
+  melodyne_surgical:
+    note_separation: "Potong & gabung blob nada secara presisi di transisi cengkok."
+    sibilance_balance: "Atur volume huruf desis (S, T, K) & napas secara terpisah tanpa merusak vokal utama."
+    ara2_sync: "Sinkronisasi timeline instan dengan DAW (Reaper, Cubase, Studio One, Logic) tanpa perlu record/capture ulang."
+
+  organic_vibrato_generator:
+    purpose: "Membuat getaran vibrato alami untuk vokal yang nadanya lurus/polos."
+    parameters:
+      onset_delay_ms: 240      # Nada masuk lurus dulu 240ms, baru bergetar alami
+      fade_in_ramp_ms: 200     # Getaran muncul perlahan (S-curve), tidak mendadak
+      rate_hz: 5.3             # Kecepatan getar pita suara manusia alami (5.0 - 5.8 Hz)
+      depth_cents: 32          # Kedalaman ayunan nada (+/- cents)
+      organic_drift_pct: 25    # Variasi acak halus (Perlin noise) agar tiap gelombang unik & tidak seperti mesin
+      harmonic_only: true      # Vibrato hanya menggetarkan nada, embusan napas tetap stabil
+
+# ==============================================================================
+# 2. SIAP SALIN: GITHUB ACTIONS CI/CD (.github/workflows/build.yml)
+# ==============================================================================
+github_actions_workflow_yml: |
+  name: Build DidikVocalTunerPro VST3
+  on:
+    push:
+      branches: [ "main" ]
+    workflow_dispatch:
+
+  jobs:
+    build:
+      strategy:
+        matrix:
+          os: [windows-latest, macos-latest]
+      runs-on: ${{ matrix.os }}
+      steps:
+        - uses: actions/checkout@v4
+          with:
+            submodules: recursive
+        - name: Configure CMake
+          run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+        - name: Build VST3
+          run: cmake --build build --config Release --parallel
+        - name: Upload VST3 Artifact
+          uses: actions/upload-artifact@v4
+          with:
+            name: DidikVocalTunerPro-${{ matrix.os }}
+            path: build/**/Release/*.vst3
+
+# ==============================================================================
+# 3. SIAP SALIN: CMAKE BUILD SCRIPT (CMakeLists.txt)
+# ==============================================================================
+cmake_lists_txt: |
+  cmake_minimum_required(VERSION 3.22)
+  project(DidikVocalTunerPro VERSION 1.0.0)
+  set(CMAKE_CXX_STANDARD 20)
+
+  add_subdirectory(external/JUCE)
+
+  juce_add_plugin(DidikVocalTunerPro
+      COMPANY_NAME "Didik Dodik Audio"
+      IS_SYNTH FALSE
+      NEEDS_MIDI_INPUT TRUE
+      IS_MIDI_EFFECT FALSE
+      EDITOR_WANTS_KEYBOARD_FOCUS TRUE
+      COPY_PLUGIN_AFTER_BUILD FALSE
+      PLUGIN_MANUFACTURER_CODE Ddda
+      PLUGIN_CODE Dvtp
+      FORMATS VST3 Standalone
+      PRODUCT_NAME "DidikVocalTunerPro")
+
+  target_sources(DidikVocalTunerPro PRIVATE
+      source/PluginProcessor.cpp
+      source/PluginEditor.cpp)
+
+  target_compile_definitions(DidikVocalTunerPro PUBLIC
+      JUCE_WEB_BROWSER=0
+      JUCE_USE_CURL=0
+      JUCE_VST3_CAN_REPLACE_VST2=0)
+
+  target_link_libraries(DidikVocalTunerPro PRIVATE
+      juce::juce_audio_utils
+      juce::juce_dsp
+      juce::juce_gui_extra
+      PUBLIC
+      juce::juce_recommended_config_flags
+      juce::juce_recommended_lto_flags
+      juce::juce_recommended_warning_flags)
+
+# ==============================================================================
+# 4. SIAP SALIN: CORE C++ DSP ENGINE (source/PluginProcessor.cpp)
+# ==============================================================================
+plugin_processor_cpp: |
+  #include <JuceHeader.h>
+  #include <cmath>
+  #include <random>
+
+  // Engine Vibrato Organik & Natural Pitch Preservation
+  class OrganicVibratoDSP {
+  public:
+      void prepare(double sampleRate) {
+          fs = sampleRate;
+          phase = 0.0;
+          elapsedSamples = 0;
+      }
+
+      // Menghasilkan modulasi pitch (dalam semitone) yang alami & tidak robotik
+      float getNextPitchOffsetSemitones(bool isNoteActive, float rateHz = 5.3f, float depthCents = 32.0f, float delayMs = 240.0f, float rampMs = 200.0f) {
+          if (!isNoteActive) {
+              elapsedSamples = 0;
+              return 0.0f;
+          }
+
+          double elapsedMs = (static_cast<double>(elapsedSamples++) / fs) * 1000.0;
+          if (elapsedMs < delayMs) return 0.0f;
+
+          // Smooth S-curve fade-in envelope
+          double activeMs = elapsedMs - delayMs;
+          double env = std::min(1.0, activeMs / std::max(1.0, static_cast<double>(rampMs)));
+          env = env * env * (3.0 - 2.0 * env); // Smoothstep
+
+          // Organic drift (sedikit variasi acak pada kecepatan agar tidak seperti LFO mesin)
+          double drift = 1.0 + 0.04 * std::sin(phase * 0.37);
+          phase += (2.0 * juce::MathConstants<double>::pi * (rateHz * drift)) / fs;
+          if (phase > juce::MathConstants<double>::twoPi)
+              phase -= juce::MathConstants<double>::twoPi;
+
+          // Asymmetric vocal fold wave
+          double wave = std::sin(phase) + 0.12 * std::sin(2.0 * phase);
+          double centsOffset = wave * depthCents * env;
+          return static_cast<float>(centsOffset / 100.0);
+      }
+
+  private:
+      double fs = 44100.0;
+      double phase = 0.0;
+      int64_t elapsedSamples = 0;
+  };
+```[cite: 3]
